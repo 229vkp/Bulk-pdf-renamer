@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Bulk Renamer</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f27;--mut:#667085;--line:#e3e6ec;--acc:#3b5bdb;--acc2:#e7ecff;--ok:#2b8a3e;--bad:#c92a2a;--sel:#ffe066;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161a;--card:#1d2026;--ink:#e8eaee;--mut:#98a1b0;--line:#2d323b;--acc:#7c93ff;--acc2:#252b45;--ok:#69db7c;--bad:#ff8787;--sel:#7a6a12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14161a;--card:#1d2026;--ink:#e8eaee;--mut:#98a1b0;--line:#2d323b;--acc:#7c93ff;--acc2:#252b45;--ok:#69db7c;--bad:#ff8787;--sel:#7a6a12;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+#drop{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;cursor:pointer;background:var(--card)}
+#drop.over,#drop:hover{border-color:var(--acc);background:var(--acc2)}
+#drop b{font-size:17px}
+button,.btn{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}
+input,select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;color:var(--mut);font-weight:600}
+tr.act{background:var(--acc2)}tr.f{cursor:pointer}
+td.new input{width:100%;min-width:160px}
+.old{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
+#viewer{height:430px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;padding:8px 0;user-select:text}
+#viewer div{display:flex;padding:0 10px}
+#viewer i{flex:none;width:44px;color:var(--mut);font-style:normal;user-select:none;text-align:right;padding-right:10px}
+#viewer span{white-space:pre-wrap;word-break:break-word}
+#viewer ::selection{background:var(--sel);color:inherit}
+.selbar{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.selbar code{display:block;margin:6px 0;color:var(--acc);word-break:break-word}
+.hint{color:var(--mut);font-size:13px}
+.hide{display:none!important}
+.pg{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:10px}.pg div{height:100%;background:var(--acc);width:0;transition:width .2s}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>PDF Bulk Renamer</h1>
+<p class="sub">Bulk upload PDFs, extract all text, pick the text you want as the file name, and rename everything at once. Files stay in your browser.</p>
+
+<div class="row" style="margin-bottom:14px"><button id="bT" class="p" onclick="tab('t')">Rename by PDF text (+ OCR)</button><button id="bZ" onclick="tab('z')">Rename PDFs inside ZIP folders</button><button id="bU" onclick="tab('u')">Unzip only</button></div>
+<div id="tabText">
+<div id="drop"><b>Drop PDFs here or click to browse</b><br><span class="hint">Multiple files supported</span>
+<input id="fi" type="file" accept="application/pdf,.pdf" multiple class="hide"></div>
+<label style="flex-direction:row;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" id="auto" checked style="padding:0"> Auto-OCR image PDFs (if unchecked, they are ignored)</label>
+<label style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">OCR only first <input id="ocrp" type="number" min="1" max="20" value="1" style="width:70px"> page(s) per file – fewer pages = much faster</label>
+<label style="flex-direction:row;align-items:center;gap:8px;margin-top:6px">OCR language (offline mode) <select id="olang"><option value="eng">English</option><option value="eng+hin">English + Hindi</option></select></label>
+<div class="pg hide" id="pg"><div></div></div>
+
+<div id="main" class="hide" style="margin-top:16px">
+<div class="card">
+<h2>1 · Naming rule</h2>
+<div class="row">
+<label>Take the name from
+<select id="mode">
+<option value="manual">Text I select (per file)</option>
+<option value="line">A line number</option>
+<option value="keyword">Text after a keyword / label</option>
+<option value="regex">Regex match</option>
+</select></label>
+<label id="lLine">Line #<input id="line" type="number" min="1" value="1" style="width:80px"></label>
+<label id="lFrom">From word # (0 = whole line)<input id="from" type="number" min="0" value="0" style="width:90px"></label>
+<label id="lKey" class="hide">Keyword<input id="key" placeholder="Invoice No"></label>
+<label id="lRe" class="hide">Regex<input id="re" placeholder="INV-\d+"></label>
+<label id="lWords" class="hide">Max words<input id="words" type="number" min="0" value="1" style="width:80px"></label>
+<label>Prefix<input id="pre" style="width:110px"></label>
+<label>Suffix<input id="suf" style="width:110px"></label>
+<label>Max length<input id="max" type="number" value="80" style="width:80px"></label>
+<label>Original name if empty<select id="fb"><option value="1">Keep original</option><option value="0">Leave blank</option></select></label>
+</div>
+<p class="hint" style="margin-bottom:0">Tip: select text in the viewer, then use “Apply same position to all files” to build the rule automatically.</p>
+</div>
+
+<div class="grid">
+<div class="card">
+<h2>2 · Files <span id="cnt" class="tag"></span></h2>
+<div class="scroll"><table><thead><tr><th>#</th><th>Original</th><th>New name (editable)</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="row" style="margin-top:14px">
+<button class="p" id="zip">Download renamed ZIP</button>
+<button id="csv">Mapping CSV</button>
+<button id="clr">Clear all</button>
+</div>
+<p class="hint" id="msg" aria-live="polite"></p>
+</div>
+<div class="card">
+<h2>3 · Extracted text <span id="cur" class="tag"></span></h2>
+<div id="viewer"></div>
+<div class="selbar">
+<span class="hint" id="selh">Select any text above to use it as a name.</span>
+<code id="selt"></code>
+<div class="row">
+<button class="p" id="useSel" disabled>Use for this file</button>
+<button id="applyAll" disabled>Apply same position to all files</button>
+<button id="txt">Export all text (.txt)</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+<div id="tabZip" class="hide">
+<div id="zdrop" class="card" style="border:2px dashed var(--line);text-align:center;cursor:pointer"><b>Drop ZIP file(s) here or click to browse</b><br><span class="hint">Each ZIP is unzipped and its folders are listed one by one</span>
+<input id="zfi" type="file" accept=".zip,application/zip" multiple class="hide"></div>
+<div id="zmain" class="hide">
+<div class="card"><h2>1 · New name format</h2>
+<div class="row">
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="zFold" checked style="padding:0"> Folder name</label>
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="zNum" checked style="padding:0"> File number</label>
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="zOrig" checked style="padding:0"> Existing PDF name</label>
+<label>Order<select id="zOrder"><option value="FNO">Folder · No · Name</option><option value="NFO">No · Folder · Name</option><option value="FON">Folder · Name · No</option></select></label>
+<label>Separator<select id="zSep"><option value="_">_</option><option value="-">-</option><option value=" ">space</option></select></label>
+<label>Start no.<input id="zStart" type="number" min="0" value="1" style="width:70px"></label>
+<label>Digits<input id="zPad" type="number" min="1" max="6" value="2" style="width:70px"></label>
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="zKeep" checked style="padding:0"> Keep folders in output ZIP</label>
+</div>
+<p class="hint" style="margin-bottom:0">Numbering restarts in every folder, in natural file order (1, 2, … 10). Example: <b>Invoices_01_scan.pdf</b></p></div>
+<div class="grid">
+<div class="card"><h2>2 · Folders <span id="zcnt" class="tag"></span></h2>
+<div class="row" style="margin-bottom:8px"><button id="zAll">Select all</button><button id="zNone">Select none</button></div>
+<div id="zfl"></div></div>
+<div class="card"><h2>3 · Open folder <span id="zcur" class="tag"></span></h2>
+<div class="row" style="margin-bottom:8px"><button id="zPrev">‹ Previous folder</button><button id="zNext">Next folder ›</button></div>
+<div class="scroll"><table><thead><tr><th>#</th><th>Existing name</th><th>New name (editable)</th></tr></thead><tbody id="ztb"></tbody></table></div>
+<div class="row" style="margin-top:14px"><button class="p" id="zDl">Download renamed ZIP</button><button id="zClr">Clear</button></div>
+<p class="hint" id="zmsg" aria-live="polite"></p></div>
+</div></div></div>
+
+<div id="tabU" class="hide">
+<div id="udrop" class="card" style="border:2px dashed var(--line);text-align:center;cursor:pointer"><b>Drop ZIP file(s) here or click to browse</b><br><span class="hint">Files are only unzipped, nothing is renamed</span>
+<input id="ufi" type="file" accept=".zip,application/zip" multiple class="hide"></div>
+<div id="umain" class="hide"><div class="card"><h2>Unzipped content <span id="ucnt" class="tag"></span></h2>
+<div class="row" style="margin-bottom:10px">
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="uPdf" style="padding:0"> PDF files only</label>
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="uKeep" checked style="padding:0"> Keep folder structure</label>
+<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="uSub" checked style="padding:0"> Separate folder for each ZIP</label>
+<button id="uAll">Select all</button><button id="uNone">Select none</button>
+</div>
+<div id="ul"></div>
+<div class="row" style="margin-top:14px"><button class="p" id="uSave">Save to a folder…</button><button id="uZip">Download as one ZIP</button><button id="uOne">Download files one by one</button><button id="uClr">Clear</button></div>
+<p class="hint" id="umsg" aria-live="polite"></p></div></div></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc="pdf.worker.min.js";
+const $=id=>document.getElementById(id);
+let files=[],cur=-1,sel="",selCtx=null;
+
+const drop=$("drop"),fi=$("fi");
+drop.onclick=()=>fi.click();
+fi.onchange=()=>addFiles([...fi.files]);
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("over")};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");addFiles([...e.dataTransfer.files])};
+
+async function extract(file){
+  const buf=await file.arrayBuffer();
+  const pdf=await pdfjsLib.getDocument({verbosity:0,data:buf.slice(0)}).promise;
+  const lines=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await (await pdf.getPage(p)).getTextContent();
+    const rows=[];
+    for(const it of tc.items){
+      if(!it.str||!it.str.trim())continue;
+      const y=Math.round(it.transform[5]/3);
+      let r=rows.find(r=>Math.abs(r.y-y)<=1);
+      if(!r){r={y,items:[]};rows.push(r)}
+      r.items.push({x:it.transform[4],s:it.str});
+    }
+    rows.sort((a,b)=>b.y-a.y);
+    for(const r of rows){r.items.sort((a,b)=>a.x-b.x);
+      const t=r.items.map(i=>i.s).join(" ").replace(/\s+/g," ").trim();
+      if(t)lines.push(t)}
+  }
+  return lines;
+}
+
+async function addFiles(list){
+  list=list.filter(f=>/\.pdf$/i.test(f.name)||f.type==="application/pdf");
+  if(!list.length)return;
+  $("main").classList.remove("hide");$("pg").classList.remove("hide");
+  let n=0;
+  for(const f of list){
+    if(files.some(x=>x.file.name===f.name&&x.file.size===f.size))continue;
+    const o={file:f,lines:[],custom:null,edited:null,status:"…"};
+    files.push(o);
+    try{o.lines=await extract(f);o.status=o.lines.length?"ok":"image PDF – ignored"}catch(e){o.status=(e&&e.name==="PasswordException")?"password protected – ignored":"unreadable – ignored"}
+    o.ignored=o.lines.join("").replace(/\s/g,"").length<20;
+    if(o.ignored&&o.status==="ok")o.status="image PDF – ignored";
+    if(o.ignored&&$("auto").checked&&!noOcr)await runOcr(files.indexOf(o));
+    $("pg").firstElementChild.style.width=(++n/list.length*100)+"%";
+    render();
+  }
+  setTimeout(()=>$("pg").classList.add("hide"),500);
+  if(cur<0&&files.length)show(0);
+}
+
+let sched=null,schedLang="";
+async function getSched(){
+  const lang=$("olang").value;
+  if(sched&&schedLang===lang)return sched;
+  if(sched){try{await sched.terminate()}catch(e){}sched=null}
+  $("msg").textContent="Loading OCR engine (first time needs internet)…";
+  const sc=Tesseract.createScheduler();
+  const n=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)-1));
+  await Promise.all(Array.from({length:n},async()=>{
+    let w;
+    try{w=await Tesseract.createWorker(lang,1,{langPath:"https://tessdata.projectnaptha.com/4.0.0_fast"})}
+    catch(e){w=await Tesseract.createWorker(lang)}
+    sc.addWorker(w);
+  }));
+  schedLang=lang;return sched=sc;
+}
+async function ocrTess(o){
+  const sc=await getSched();
+  const pdf=await pdfjsLib.getDocument({verbosity:0,data:await o.file.arrayBuffer()}).promise;
+  const np=Math.min(pdf.numPages,Math.max(1,+$("ocrp").value||1));
+  $("msg").textContent="OCR: "+o.file.name+" ("+np+" page"+(np>1?"s":"")+")…";
+  const jobs=[];
+  for(let p=1;p<=np;p++){
+    const pg=await pdf.getPage(p),vp=pg.getViewport({scale:2});
+    const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
+    await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    jobs.push(sc.addJob("recognize",c));
+  }
+  const res=await Promise.all(jobs);
+  $("msg").textContent="";
+  return res.map(r=>r.data.text).join("\n").split("\n").map(s=>s.replace(/\s+/g," ").trim()).filter(Boolean);
+}
+let noOcr=false;
+async function ocrClaude(o,sample){
+  const pdf=await pdfjsLib.getDocument({verbosity:0,data:await o.file.arrayBuffer()}).promise;
+  const np=Math.min(pdf.numPages,Math.max(1,+$("ocrp").value||1)),blobs=[];
+  $("msg").textContent="OCR: "+o.file.name+"\u2026";
+  for(let p=1;p<=np;p++){
+    const pg=await pdf.getPage(p),vp=pg.getViewport({scale:1.6});
+    const c=document.createElement("canvas");c.width=vp.width;c.height=vp.height;
+    await pg.render({canvasContext:c.getContext("2d"),viewport:vp}).promise;
+    blobs.push(await new Promise(r=>c.toBlob(r,"image/jpeg",.85)));
+  }
+  const r=await sample("Transcribe ALL visible text from these PDF page images exactly as written, in reading order. Put each line (and each table row, cells separated by two spaces) on its own line. Output only the transcribed text, no commentary.",{images:blobs,cache:false});
+  $("msg").textContent="";
+  return r.text.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
+}
+async function ocr(o){
+  if(window.claude&&claude.use){
+    let sm=null;try{sm=await claude.use("sample")}catch(e){}
+    if(sm)return ocrClaude(o,sm);
+  }
+  try{return await ocrTess(o)}
+  catch(e){
+    const m=String(e&&e.message||e);
+    if(/Worker|blob|origin|SecurityError|importScripts|NetworkError|Failed to fetch/i.test(m)){console.warn("OCR engine unavailable:",m);throw new Error("NOOCR")}
+    throw e;
+  }
+}
+async function runOcr(i){
+  const o=files[i];o.status="OCR…";render();
+  try{const l=await ocr(o);if(l.length){o.lines=l;o.ignored=false;o.status="ok (OCR)"}else o.status="image PDF – ignored"}
+  catch(e){
+    if(e&&e.message==="NOOCR"){noOcr=true;o.status="image PDF \u2013 ignored";$("msg").textContent="The OCR engine could not start. Check your internet connection (it is downloaded on first use) and try again. In a preview window, open the file or site directly in Chrome or Edge."}
+    else{o.status="OCR failed";$("msg").textContent="OCR failed: "+(e&&e.message||e)}
+  }
+  render();show(i);
+}
+function clean(s){
+  s=s.normalize("NFC").replace(/[\\\/:*?"<>|\u0000-\u001f]/g," ").replace(/\s+/g," ").trim().replace(/^\.+|\.+$/g,"").trim();
+  if(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s))s="_"+s;
+  return s.slice(0,150).trim();
+}
+
+function derive(o){
+  const m=$("mode").value;let t="";
+  if(m==="manual")t=o.custom||"";
+  else if(m==="line"){t=o.lines[(+$("line").value||1)-1]||"";const f=+$("from").value;if(f>0)t=t.split(/\s+/).slice(f-1,f-1+(+$("words").value||1)).join(" ")}
+  else if(m==="keyword"){
+    const k=$("key").value.trim().toLowerCase();
+    if(k){for(const l of o.lines){const i=l.toLowerCase().indexOf(k);
+      if(i>=0){t=l.slice(i+k.length).replace(/^[\s:#.\-–]+/,"");break}}}
+  }else if(m==="regex"){
+    $("re").style.borderColor="";try{const re=new RegExp($("re").value);const all=o.lines.join("\n");const r=re.exec(all);if(r)t=r[1]!==undefined?r[1]:r[0]}catch(e){$("re").style.borderColor="var(--bad)"}
+  }
+  const w=+$("words").value;
+  if(m==="keyword"&&w>0)t=t.split(/\s+/).slice(0,w).join(" ");
+  t=clean(t);
+  if(!t&&$("fb").value==="1")return clean(o.file.name.replace(/\.pdf$/i,""));
+  if(t){t=clean($("pre").value+t+$("suf").value);const mx=+$("max").value;if(mx>0)t=t.slice(0,mx).trim()}
+  return t;
+}
+
+function names(){
+  const used={};
+  return files.map(o=>{
+    if(o.ignored)return o.file.name;
+    let n=o.edited!==null?clean(o.edited):derive(o);
+    if(!n)n="untitled";
+    let k=n.toLowerCase(),c=used[k]=(used[k]||0)+1;
+    return c>1?n+"_"+c:n;
+  });
+}
+
+function render(){
+  const ns=names();
+  const ig=files.filter(o=>o.ignored).length;
+  $("cnt").textContent=files.length+" file"+(files.length===1?"":"s")+(ig?" · "+ig+" ignored":"");
+  const tb=$("tb");tb.innerHTML="";
+  files.forEach((o,i)=>{
+    const tr=document.createElement("tr");tr.className="f"+(i===cur?" act":"");
+    const td=(h)=>{const d=document.createElement("td");if(h)d.className=h;tr.appendChild(d);return d};
+    td().textContent=i+1;
+    const a=td("old");a.textContent=o.file.name;a.title=o.file.name;
+    const c=td("new");const inp=document.createElement("input");inp.value=ns[i];inp.disabled=!!o.ignored;if(o.ignored)tr.style.opacity=.6;
+    inp.onclick=e=>e.stopPropagation();
+    inp.onchange=()=>{o.edited=inp.value;render()};
+    c.appendChild(inp);
+    const s=td();const g=document.createElement("span");g.className="tag "+(o.status.startsWith("ok")?"ok":(o.status==="…"||o.status==="OCR…")?"":"bad");g.textContent=o.status;s.appendChild(g);
+    if(o.ignored&&o.status!=="OCR…"){const b=document.createElement("button");b.textContent="OCR";b.style.cssText="margin-left:6px;padding:2px 8px;font-size:12px";b.onclick=e=>{e.stopPropagation();runOcr(i)};s.appendChild(b)}
+    tr.onclick=()=>show(i);
+    tb.appendChild(tr);
+  });
+}
+
+function show(i){
+  cur=i;const o=files[i];
+  $("cur").textContent=o.file.name;
+  const v=$("viewer");v.innerHTML="";
+  if(!o.lines.length){v.innerHTML='<div><span class="hint">This is an image-based (scanned) PDF, so it is ignored. Use the OCR button in the file list to read it.</span></div>'}
+  o.lines.forEach((l,k)=>{
+    const d=document.createElement("div");d.dataset.ln=k+1;
+    const n=document.createElement("i");n.textContent=k+1;
+    const s=document.createElement("span");s.textContent=l;
+    d.append(n,s);v.appendChild(d);
+  });
+  setSel("");render();
+}
+
+function setSel(t,ctx){
+  sel=t;selCtx=ctx||null;
+  $("selt").textContent=t;
+  $("useSel").disabled=$("applyAll").disabled=!t;
+  $("selh").textContent=t?"Selected text:":"Select any text above to use it as a name.";
+}
+let gt;
+document.addEventListener("selectionchange",()=>{clearTimeout(gt);gt=setTimeout(grab,150)});
+function grab(){
+  const s=window.getSelection();
+  if(!s||s.isCollapsed||!s.rangeCount||cur<0||!$("viewer").contains(s.anchorNode))return;
+  const t=s.toString().replace(/\s+/g," ").trim();if(!t)return;
+  const ls=files[cur].lines;
+  let el=s.anchorNode.nodeType===3?s.anchorNode.parentElement:s.anchorNode;
+  el=el&&el.closest?el.closest("[data-ln]"):null;
+  let ln=el?+el.dataset.ln:0;
+  if(!ln||ls[ln-1].indexOf(t)<0)ln=ls.findIndex(l=>l.indexOf(t)>=0)+1;
+  setSel(t,ln?{ln,line:ls[ln-1]}:null);
+}
+
+$("useSel").onclick=()=>{
+  if(cur<0||!sel)return;
+  files[cur].custom=sel;files[cur].edited=null;
+  $("mode").value="manual";modeUI();render();
+  $("msg").textContent="Name set for "+files[cur].file.name+".";
+};
+$("applyAll").onclick=()=>{
+  if(!sel)return;
+  if(!selCtx){$("msg").textContent="Please select text within a single line, then try again.";return}
+  const {ln,line}=selCtx;const i=line.indexOf(sel);
+  const before=line.slice(0,i).trim();
+  const nw=sel.split(/\s+/).length;
+  if(before.length>=2&&/[:#.\-–]$/.test(before)){
+    $("mode").value="keyword";$("key").value=before.replace(/[:\-–#.\s]+$/,"");
+    $("words").value=nw;
+  }else{
+    $("mode").value="line";$("line").value=ln;
+    $("from").value=sel===line.trim()?0:(before?before.split(/\s+/).length+1:1);
+    $("words").value=nw;
+  }
+  files.forEach(o=>o.edited=null);
+  modeUI();render();
+  $("msg").textContent="Rule applied to all "+files.length+" files ("+($("mode").value==="line"?"line "+ln+($("from").value>0?", word "+$("from").value+" onward":""):"text after “"+$("key").value+"”")+").";
+};
+
+function modeUI(){
+  const m=$("mode").value;
+  $("lLine").classList.toggle("hide",m!=="line");
+  $("lFrom").classList.toggle("hide",m!=="line");
+  $("lKey").classList.toggle("hide",m!=="keyword");
+  $("lWords").classList.toggle("hide",m!=="keyword"&&!(m==="line"&&+$("from").value>0));
+  $("lRe").classList.toggle("hide",m!=="regex");
+}
+["mode","line","from","key","re","words","pre","suf","max","fb"].forEach(id=>$(id).addEventListener("input",()=>{
+  if(id!=="mode"||true){files.forEach(o=>o.edited=null)}
+  modeUI();render()}));
+modeUI();
+
+async function save(name,data){
+  try{
+    if(window.claude&&claude.use){
+      const d=await claude.use("downloads");
+      if(d){const u=data instanceof Blob?new Uint8Array(await data.arrayBuffer()):data;await d.save({filename:name,data:u});return}
+    }
+  }catch(e){if(e&&e.code==="declined")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data]));
+  a.download=name;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+$("zip").onclick=async()=>{
+  if(!files.length)return;
+  const ns=names(),z=new JSZip();
+  $("msg").textContent="Building ZIP…";
+  files.forEach((o,i)=>{if(!o.ignored)z.file(ns[i]+".pdf",o.file)});
+  if(!files.some(o=>!o.ignored)){$("msg").textContent="No text-based PDFs to rename.";return}
+  const u=await z.generateAsync({type:"uint8array"});
+  $("msg").textContent="";
+  save("renamed-pdfs.zip",u);
+};
+$("csv").onclick=()=>{
+  const ns=names();const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const t=["original,new"].concat(files.map((o,i)=>o.ignored?null:q(o.file.name)+","+q(ns[i]+".pdf")).filter(Boolean)).join("\n");
+  save("rename-mapping.csv",new TextEncoder().encode("\uFEFF"+t));
+};
+$("txt").onclick=()=>{
+  if(!files.length)return;
+  const t=files.filter(o=>!o.ignored).map(o=>"===== "+o.file.name+" =====\n"+o.lines.join("\n")).join("\n\n");
+  save("extracted-text.txt",new TextEncoder().encode(t));
+};
+$("clr").onclick=()=>{files=[];cur=-1;$("tb").innerHTML="";$("viewer").innerHTML="";$("main").classList.add("hide");$("cur").textContent="";$("msg").textContent="";fi.value="";setSel("")};
+
+function tab(t){["t","z","u"].forEach(k=>{$({t:"tabText",z:"tabZip",u:"tabU"}[k]).classList.toggle("hide",t!==k);$({t:"bT",z:"bZ",u:"bU"}[k]).classList.toggle("p",t===k)})}
+let Z={folders:[],cur:0};
+$("zdrop").onclick=()=>$("zfi").click();
+$("zfi").onchange=()=>loadZips([...$("zfi").files]);
+$("zdrop").ondragover=e=>e.preventDefault();
+$("zdrop").ondrop=e=>{e.preventDefault();loadZips([...e.dataTransfer.files])};
+async function loadZips(list){
+  list=list.filter(f=>/\.zip$/i.test(f.name));if(!list.length)return;
+  $("zmsg").textContent="Unzipping…";$("zmain").classList.remove("hide");
+  for(const f of list){
+    try{
+      const zip=await JSZip.loadAsync(f),map={};
+      zip.forEach((p,e)=>{
+        if(e.dir||!/\.pdf$/i.test(p)||/(^|\/)__MACOSX\//.test(p))return;
+        const i=p.lastIndexOf("/"),dir=i<0?"":p.slice(0,i),key=f.name+"|"+dir;
+        (map[key]=map[key]||{zip:f.name,dir,name:dir?dir.split("/").pop():f.name.replace(/\.zip$/i,""),checked:true,files:[]}).files.push({fname:p.slice(i+1),entry:e,edit:null});
+      });
+      Object.values(map).forEach(fo=>{fo.files.sort((a,b)=>a.fname.localeCompare(b.fname,undefined,{numeric:true}));Z.folders.push(fo)});
+    }catch(e){$("zmsg").textContent="Could not open "+f.name}
+  }
+  if(!Z.folders.length){$("zmsg").textContent="No PDFs found inside the ZIP.";return}
+  $("zmsg").textContent="";zrender();
+}
+function zopts(){return{fold:$("zFold").checked,num:$("zNum").checked,orig:$("zOrig").checked,sep:$("zSep").value,start:+$("zStart").value||0,pad:+$("zPad").value||1,order:$("zOrder").value}}
+function znames(fo){
+  const o=zopts(),used={};
+  return fo.files.map((f,i)=>{
+    const base=f.fname.replace(/\.pdf$/i,"");
+    const p={F:o.fold?clean(fo.name):"",N:o.num?String(o.start+i).padStart(o.pad,"0"):"",O:o.orig?base:""};
+    let n=f.edit!==null?clean(f.edit):clean(o.order.split("").map(k=>p[k]).filter(Boolean).join(o.sep));
+    if(!n)n=clean(base)||"file";
+    const k=n.toLowerCase(),c=used[k]=(used[k]||0)+1;
+    return c>1?n+"_"+c:n;
+  });
+}
+function zrender(){
+  $("zcnt").textContent=Z.folders.length+" folder"+(Z.folders.length===1?"":"s");
+  const fl=$("zfl");fl.innerHTML="";
+  Z.folders.forEach((fo,i)=>{
+    const d=document.createElement("div");d.className="row";d.style.cssText="padding:6px;border-radius:8px;align-items:center;cursor:pointer;"+(i===Z.cur?"background:var(--acc2)":"");
+    const c=document.createElement("input");c.type="checkbox";c.checked=fo.checked;c.style.padding=0;
+    c.onclick=e=>{e.stopPropagation();fo.checked=c.checked};
+    const t=document.createElement("span");t.textContent="📁 "+fo.name+" ("+fo.files.length+")";t.title=fo.zip+(fo.dir?"/"+fo.dir:"");
+    d.append(c,t);d.onclick=()=>{Z.cur=i;zrender()};fl.appendChild(d);
+  });
+  const fo=Z.folders[Z.cur];if(!fo)return;
+  $("zcur").textContent=fo.name+" · "+(Z.cur+1)+"/"+Z.folders.length;
+  const ns=znames(fo),tb=$("ztb");tb.innerHTML="";
+  fo.files.forEach((f,i)=>{
+    const tr=document.createElement("tr");
+    const a=document.createElement("td");a.textContent=i+1;
+    const b=document.createElement("td");b.className="old";b.textContent=f.fname;b.title=f.fname;
+    const c=document.createElement("td");c.className="new";
+    const inp=document.createElement("input");inp.value=ns[i];inp.onchange=()=>{f.edit=inp.value;zrender()};
+    c.appendChild(inp);tr.append(a,b,c);tb.appendChild(tr);
+  });
+}
+["zFold","zNum","zOrig","zOrder","zSep","zStart","zPad"].forEach(id=>$(id).addEventListener("input",()=>{Z.folders.forEach(fo=>fo.files.forEach(f=>f.edit=null));zrender()}));
+$("zPrev").onclick=()=>{if(Z.cur>0){Z.cur--;zrender()}};
+$("zNext").onclick=()=>{if(Z.cur<Z.folders.length-1){Z.cur++;zrender()}};
+$("zAll").onclick=()=>{Z.folders.forEach(f=>f.checked=true);zrender()};
+$("zNone").onclick=()=>{Z.folders.forEach(f=>f.checked=false);zrender()};
+$("zClr").onclick=()=>{Z={folders:[],cur:0};$("zfl").innerHTML="";$("ztb").innerHTML="";$("zmain").classList.add("hide");$("zfi").value="";$("zmsg").textContent=""};
+$("zDl").onclick=async()=>{
+  const sel=Z.folders.filter(f=>f.checked);
+  if(!sel.length){$("zmsg").textContent="Select at least one folder.";return}
+  $("zmsg").textContent="Building ZIP…";
+  const out=new JSZip(),multi=new Set(Z.folders.map(f=>f.zip)).size>1,keep=$("zKeep").checked;
+  for(const fo of sel){
+    const ns=znames(fo),pre=(multi?sg(fo.zip.replace(/\.zip$/i,""))+"/":"")+(keep&&fo.dir?fo.dir.split("/").filter(Boolean).map(sg).join("/")+"/":"");
+    for(let i=0;i<fo.files.length;i++)out.file(pre+ns[i]+".pdf",await fo.files[i].entry.async("uint8array"));
+  }
+  save("renamed-folders.zip",await out.generateAsync({type:"uint8array"}));
+  $("zmsg").textContent="Done. "+sel.length+" folder(s) saved.";
+};
+
+let U={folders:[]};
+const sg=x=>x.replace(/[\\\/:*?"<>|\u0000-\u001f]/g,"_").replace(/^\.+$/,"_");
+$("udrop").onclick=()=>$("ufi").click();
+$("ufi").onchange=()=>loadU([...$("ufi").files]);
+$("udrop").ondragover=e=>e.preventDefault();
+$("udrop").ondrop=e=>{e.preventDefault();loadU([...e.dataTransfer.files])};
+async function loadU(list){
+  list=list.filter(f=>/\.zip$/i.test(f.name));if(!list.length)return;
+  $("umain").classList.remove("hide");$("umsg").textContent="Unzipping\u2026";
+  for(const f of list){
+    try{
+      const zip=await JSZip.loadAsync(f),map={};
+      zip.forEach((p,e)=>{
+        if(e.dir||/(^|\/)__MACOSX\//.test(p))return;
+        const i=p.lastIndexOf("/"),dir=i<0?"":p.slice(0,i),key=f.name+"|"+dir;
+        (map[key]=map[key]||{zip:f.name.replace(/\.zip$/i,""),dir,checked:true,files:[]}).files.push({name:p.slice(i+1),entry:e});
+      });
+      Object.values(map).forEach(fo=>U.folders.push(fo));
+    }catch(e){$("umsg").textContent="Could not open "+f.name}
+  }
+  $("umsg").textContent="";urender();
+}
+function ushown(fo){return $("uPdf").checked?fo.files.filter(f=>/\.pdf$/i.test(f.name)):fo.files}
+function urender(){
+  const l=$("ul");l.innerHTML="";let tf=0,tn=0;
+  U.folders.forEach(fo=>{
+    const fs=ushown(fo);if(!fs.length)return;tf++;tn+=fs.length;
+    const d=document.createElement("div");d.className="row";d.style.cssText="padding:5px 6px;align-items:center";
+    const c=document.createElement("input");c.type="checkbox";c.checked=fo.checked;c.style.padding=0;c.onclick=()=>fo.checked=c.checked;
+    const t=document.createElement("span");t.textContent="\uD83D\uDCC1 "+fo.zip+(fo.dir?"/"+fo.dir:"")+" ("+fs.length+" file"+(fs.length>1?"s":"")+")";
+    d.append(c,t);l.appendChild(d);
+  });
+  $("ucnt").textContent=tf+" folder"+(tf===1?"":"s")+" \u00b7 "+tn+" files";
+}
+$("uPdf").onchange=urender;
+$("uAll").onclick=()=>{U.folders.forEach(f=>f.checked=true);urender()};
+$("uNone").onclick=()=>{U.folders.forEach(f=>f.checked=false);urender()};
+$("uClr").onclick=()=>{U={folders:[]};$("ul").innerHTML="";$("umain").classList.add("hide");$("ufi").value="";$("umsg").textContent=""};
+function uitems(){
+  const out=[],used={};
+  U.folders.filter(f=>f.checked).forEach(fo=>{
+    const parts=[];
+    if($("uSub").checked)parts.push(sg(fo.zip));
+    if($("uKeep").checked)fo.dir.split("/").filter(Boolean).forEach(x=>parts.push(sg(x)));
+    ushown(fo).forEach(f=>{
+      let n=sg(f.name);const k=parts.join("/")+"/"+n.toLowerCase();
+      if(used[k]){const i=n.lastIndexOf(".");const b=i>0?n.slice(0,i):n,e=i>0?n.slice(i):"";n=b+"_"+(++used[k])+e}else used[k]=1;
+      out.push({parts,name:n,entry:f.entry});
+    });
+  });
+  return out;
+}
+$("uSave").onclick=async()=>{
+  if(!window.showDirectoryPicker){$("umsg").textContent="This browser can\u2019t save into a folder. Use Chrome or Edge, or \u201cDownload files one by one\u201d.";return}
+  const items=uitems();if(!items.length){$("umsg").textContent="Nothing selected.";return}
+  let root;try{root=await showDirectoryPicker({mode:"readwrite"})}catch(e){
+    if(e&&e.name==="AbortError")return;
+    $("umsg").textContent="Could not open the folder picker ("+(e&&e.name||"error")+"). Choose a normal sub-folder (not Desktop, Downloads or Documents itself), open this file directly in Chrome or Edge, or use \u201cDownload as one ZIP\u201d.";return}
+  try{
+    let n=0;
+    for(const it of items){
+      let d=root;for(const p of it.parts)d=await d.getDirectoryHandle(p,{create:true});
+      const w=await(await d.getFileHandle(it.name,{create:true})).createWritable();
+      await w.write(await it.entry.async("blob"));await w.close();
+      $("umsg").textContent="Saved "+(++n)+" / "+items.length+"\u2026";
+    }
+    $("umsg").textContent="Done. "+items.length+" file(s) saved to the folder you chose.";
+  }catch(e){$("umsg").textContent="Save failed: "+(e&&e.message||e)}
+};
+$("uOne").onclick=async()=>{
+  const items=uitems();if(!items.length){$("umsg").textContent="Nothing selected.";return}
+  if(items.length>20&&!confirm(items.length+" files will download one by one. Continue?"))return;
+  let n=0;
+  for(const it of items){save(it.name,await it.entry.async("blob"));$("umsg").textContent="Downloading "+(++n)+" / "+items.length+"\u2026";await new Promise(r=>setTimeout(r,350))}
+  $("umsg").textContent="Done.";
+};
+
+$("uZip").onclick=async()=>{
+  const items=uitems();if(!items.length){$("umsg").textContent="Nothing selected.";return}
+  $("umsg").textContent="Building ZIP\u2026";
+  const z=new JSZip();
+  for(const it of items)z.file(it.parts.concat(it.name).join("/"),await it.entry.async("uint8array"));
+  save("unzipped-selection.zip",await z.generateAsync({type:"uint8array"}));
+  $("umsg").textContent="Done. "+items.length+" file(s) in the ZIP.";
+};
+</script>
+</body>
+</html>
